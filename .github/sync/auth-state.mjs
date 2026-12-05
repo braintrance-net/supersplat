@@ -1,14 +1,16 @@
 // Cache only authenticated ciphertext. The repository login secret is the encryption key.
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const [mode, source, destination] = process.argv.slice(2);
 const secret = process.env.CODEX_AUTH_JSON;
 if (!secret) throw new Error('CODEX_AUTH_JSON is required');
-const key = createHash('sha256').update(secret).digest();
+const derive = (purpose) => Buffer.from(hkdfSync('sha256', secret, 'supersplat-login-v2', purpose, 32));
+const key = derive('encryption');
 if (mode === 'key') {
-    console.log(`key=${key.toString('hex')}`);
+    // A public cache identifier must never disclose the encryption key.
+    console.log(`key=${derive('cache-namespace').toString('hex')}`);
 } else if (mode === 'encrypt') {
     const nonce = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, nonce);

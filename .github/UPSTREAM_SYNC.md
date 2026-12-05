@@ -122,7 +122,8 @@ rm -rf "$dir"
 
 The resolver, repairer, and reviewer restore the latest encrypted login state before starting.
 After the leak check, refreshed credentials are encrypted with AES-256-GCM under a key derived from
-`CODEX_AUTH_JSON` and saved to a GitHub Actions cache. Each job/run writes a distinct entry; the next
+`CODEX_AUTH_JSON` using HKDF, with separate derivation contexts for the private encryption key
+and the public cache identifier, and saved to a GitHub Actions cache. Each job/run writes a distinct entry; the next
 job restores the newest entry for that login. The existing workflow concurrency group serializes
 runs. Manual sync runs must also use the default branch, because Actions caches are scoped by ref.
 Neither plaintext credentials nor repository write credentials are uploaded or given to an
