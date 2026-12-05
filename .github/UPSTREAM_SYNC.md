@@ -54,6 +54,7 @@ Each step is its own job, so that nothing the merged tree runs can reach a key o
 | `resolve`, `fix`, `review` | `CODEX_AUTH_JSON` | no (`npm ci --ignore-scripts` only) |
 | `check`, `recheck` (`sync-check.yml`) | nothing; read-only token | yes: install, build, lint, smoke |
 | `sync` | `BT_GITHUB_TOKEN` for git pushes | no; git merge and push only |
+| `persist-*` | `CODEX_AUTH_JSON`; contents-write job token | no; authenticated ciphertext storage only |
 | `land` | `BT_GITHUB_TOKEN` for git pushes; job token for PR operations | no; recomputes the scope check and fork guard itself |
 | `notify` | `SLACK_ALERTS_BOT_TOKEN` | no |
 
@@ -120,21 +121,24 @@ GH_TOKEN=$(gh auth token -u mechbt) gh secret set CODEX_AUTH_JSON --repo braintr
 rm -rf "$dir"
 ```
 
-The resolver, repairer, and reviewer restore the latest encrypted login state before starting.
-After the leak check, refreshed credentials are encrypted with AES-256-GCM under a key derived from
-`CODEX_AUTH_JSON` using HKDF, with separate derivation contexts for the private encryption key
-and the public cache identifier, and saved to a GitHub Actions cache. Each job/run writes a distinct entry; the next
-job restores the newest entry for that login. The existing workflow concurrency group serializes
-runs. Manual sync runs must also use the default branch, because Actions caches are scoped by ref.
-Neither plaintext credentials nor repository write credentials are uploaded or given to an
-additional agent. Replacing the repository secret starts a new cache namespace.
+The resolver, repairer, and reviewer restore the latest encrypted login from the isolated
+`mech/chore/codex-login-state` branch before starting. After the leak check, credentials are
+encrypted with AES-256-GCM under an HKDF key derived from `CODEX_AUTH_JSON`. The public namespace
+uses a different derivation context and cannot decrypt the login.
 
-An already-used refresh token cannot be recovered: run the login block above once to seed a fresh,
-dedicated session. Cache eviction or revoking that session also requires a fresh login. Keep this
-session exclusive to this workflow, since another client refreshing it would invalidate CI's copy.
-Failed agent calls still run the leak check and preserve any rotation, and report login failures
-explicitly in the Actions log. Run `node --test .github/sync/test-auth-state.mjs` and
-`bash .github/sync/test-codex.sh` to verify encryption, rotation, leak rejection, and cleanup.
+Each agent job hands off only ciphertext to an isolated `persist-*` job. That job authenticates
+it and commits it to the state branch using its own contents-write job token; it never checks out
+or executes the candidate. The next stage and automatic landing wait for persistence to succeed,
+even when the agent failed after refreshing its token. Git history preserves the encrypted state
+independently of Actions caches, artifacts, and their retention periods. Existing caches are read
+only as a migration fallback until durable state exists; deleting them does not affect later logins.
+The workflow concurrency group serializes updates, and conflicting writes fail rather than overwrite.
+
+Keep this dedicated session exclusive to CI. Cache eviction no longer requires signing in again.
+Revoking the session, deleting the state branch, or losing credentials before the persistence job
+can save them may still require recovery. Replacing `CODEX_AUTH_JSON` selects a new namespace.
+Manual runs remain restricted to the default branch. Run `node --test .github/sync/test-auth-*.mjs`
+and `bash .github/sync/test-codex.sh` to verify persistence, encryption, rotation, and leak cleanup.
 
 When the fork gains a feature, add its anchor strings to `.github/sync/fork-markers.json` and, if it
 renders something, a selector to `smoke.mjs`.
@@ -146,7 +150,7 @@ Runs every 2 days at 09:00 UTC (`cron: '0 9 */2 * *'`) and can also be triggered
 > GitHub only triggers **scheduled** (`schedule`) workflows from the workflow file on the
 > **default branch**. This file must therefore live on `main` for the cron to fire — editing the
 > cron only on `sync`/`braintrance` changes nothing. Start `workflow_dispatch` (manual runs) from
-> `main` too: this workflow rejects other branches so every run shares the encrypted login cache.
+> `main` too: this workflow rejects other branches so every run uses the same trusted workflow and serialized login store.
 
 > [!NOTE]
 > The automation lands on `braintrance` directly, bypassing the `sync` integration branch that the

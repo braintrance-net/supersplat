@@ -50,7 +50,7 @@ if [ -f "$log" ]; then
 fi
 
 # Keep rotated credentials for the next job/run, encrypted under the original repository secret.
-# Cache eviction requires a fresh login; plaintext credentials never leave this runner.
+# An isolated job persists this ciphertext; plaintext credentials never leave this runner.
 if [ -f "$auth_home/auth.json" ]; then
 	node "$(dirname "$0")/auth-state.mjs" encrypt "$auth_home/auth.json" "$RUNNER_TEMP/codex-state/auth.enc"
 fi

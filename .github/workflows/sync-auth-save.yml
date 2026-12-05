@@ -1,0 +1,49 @@
+# Runs only trusted workflow tools, with no checkout of the candidate and no agent process.
+name: Persist sync login
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Artifact ID containing authenticated encrypted login state
+        type: string
+        required: true
+      namespace:
+        description: Public login-state namespace, distinct from the encryption key
+        type: string
+        required: true
+    secrets:
+      CODEX_AUTH_JSON:
+        required: true
+permissions:
+  contents: write
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted login tools
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/sync
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Download encrypted login
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ inputs.artifact }}
+          path: state
+          merge-multiple: true
+      - name: Authenticate and persist login
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          NAMESPACE: ${{ inputs.namespace }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/verify-auth.json"' EXIT
+          test "$(node .github/sync/auth-state.mjs key)" = "key=$NAMESPACE"
+          node .github/sync/auth-state.mjs decrypt state/auth.enc "$RUNNER_TEMP/verify-auth.json"
+          node .github/sync/auth-store.mjs save "$NAMESPACE" state/auth.enc
