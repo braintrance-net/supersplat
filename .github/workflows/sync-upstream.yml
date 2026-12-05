@@ -4,7 +4,7 @@
 # Trust layout: jobs that hold the ChatGPT login (resolve, fix, review) never run the merged tree's
 # install scripts or build, the job that does (sync-check.yml) has no secrets, and the only job with
 # workflow-capable push token (sync and land) runs nothing from the tree; land decides from job
-# outputs, not files.
+# outputs, not files. Isolated persist-* jobs save authenticated ciphertext without running the tree.
 name: Sync with Upstream
 permissions:
   contents: read
@@ -89,6 +89,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
+      auth-artifact: ${{ steps.auth-upload.outputs.artifact-id }}
+      auth-namespace: ${{ steps.auth-key.outputs.key }}
       sha: ${{ steps.commit.outputs.sha }}
       fork: ${{ steps.merge.outputs.fork }}
       upstream: ${{ steps.merge.outputs.upstream }}
@@ -123,7 +125,7 @@ jobs:
 
       - name: Test Codex credential handling
         run: |
-          node --test "$SYNC/test-auth-state.mjs"
+          node --test "$SYNC/test-auth-state.mjs" "$SYNC/test-auth-store.mjs"
           bash "$SYNC/test-codex.sh"
 
       - name: Test lockfile platform guard
@@ -174,13 +176,21 @@ jobs:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: node "$SYNC/auth-state.mjs" key >> "$GITHUB_OUTPUT"
 
-      - name: Restore encrypted login state
+      # Migration fallback only; durable state below always takes precedence.
+      - name: Restore legacy cached login state
         if: steps.merge.outputs.conflicts != ''
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/codex-state/auth.enc
           key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           restore-keys: codex-login-${{ steps.auth-key.outputs.key }}-
+
+      - name: Restore durable login state
+        if: steps.merge.outputs.conflicts != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAMESPACE: ${{ steps.auth-key.outputs.key }}
+        run: node "$SYNC/auth-store.mjs" restore "$NAMESPACE" "$RUNNER_TEMP/codex-state/auth.enc"
 
       - name: Resolve conflicts
         id: agent
@@ -197,12 +207,17 @@ jobs:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/leak-check.sh" work "$OUT"
 
-      - name: Save encrypted login state
+      - name: Hand off encrypted login state
+        id: auth-upload
         if: always() && steps.login-check.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/codex-state/auth.enc
-          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          name: login-resolve-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/codex-state/auth.enc
+            ${{ runner.temp }}/codex-state/auth.enc.base
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Commit the merge
         id: commit
@@ -226,8 +241,23 @@ jobs:
             out/resolve.md
           if-no-files-found: ignore
 
-  check:
+  persist-resolve:
     needs: resolve
+    if: always() && needs.resolve.outputs.auth-artifact != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sync-auth-save.yml
+    with:
+      artifact: ${{ needs.resolve.outputs.auth-artifact }}
+      namespace: ${{ needs.resolve.outputs.auth-namespace }}
+    secrets:
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+
+  check:
+    needs: [resolve, persist-resolve]
+    if: >-
+      always() && needs.resolve.result == 'success' &&
+      (needs.persist-resolve.result == 'success' || needs.persist-resolve.result == 'skipped')
     uses: ./.github/workflows/sync-check.yml
     with:
       bundle: candidate
@@ -239,6 +269,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
+      auth-artifact: ${{ steps.auth-upload.outputs.artifact-id }}
+      auth-namespace: ${{ steps.auth-key.outputs.key }}
       sha: ${{ steps.commit.outputs.sha }}
     env:
       SYNC: ${{ github.workspace }}/tools/.github/sync
@@ -305,13 +337,21 @@ jobs:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: node "$SYNC/auth-state.mjs" key >> "$GITHUB_OUTPUT"
 
-      - name: Restore encrypted login state
+      # Migration fallback only; durable state below always takes precedence.
+      - name: Restore legacy cached login state
         if: success()
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/codex-state/auth.enc
           key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           restore-keys: codex-login-${{ steps.auth-key.outputs.key }}-
+
+      - name: Restore durable login state
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAMESPACE: ${{ steps.auth-key.outputs.key }}
+        run: node "$SYNC/auth-store.mjs" restore "$NAMESPACE" "$RUNNER_TEMP/codex-state/auth.enc"
 
       - name: Fix what the checks found
         id: agent
@@ -326,12 +366,17 @@ jobs:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/leak-check.sh" work "$OUT"
 
-      - name: Save encrypted login state
+      - name: Hand off encrypted login state
+        id: auth-upload
         if: always() && steps.login-check.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/codex-state/auth.enc
-          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          name: login-fix-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/codex-state/auth.enc
+            ${{ runner.temp }}/codex-state/auth.enc.base
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Commit the fix
         id: commit
@@ -353,8 +398,21 @@ jobs:
             out/merge.bundle
             out/fix.md
 
-  recheck:
+  persist-fix:
     needs: fix
+    if: always() && needs.fix.outputs.auth-artifact != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sync-auth-save.yml
+    with:
+      artifact: ${{ needs.fix.outputs.auth-artifact }}
+      namespace: ${{ needs.fix.outputs.auth-namespace }}
+    secrets:
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+
+  recheck:
+    needs: [fix, persist-fix]
+    if: always() && needs.fix.result == 'success' && needs.persist-fix.result == 'success'
     uses: ./.github/workflows/sync-check.yml
     with:
       bundle: fixed
@@ -368,6 +426,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
+      auth-artifact: ${{ steps.auth-upload.outputs.artifact-id }}
+      auth-namespace: ${{ steps.auth-key.outputs.key }}
       verdict: ${{ steps.verdict.outputs.verdict }}
       sha: ${{ steps.restore.outputs.sha }}
     env:
@@ -436,13 +496,21 @@ jobs:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: node "$SYNC/auth-state.mjs" key >> "$GITHUB_OUTPUT"
 
-      - name: Restore encrypted login state
+      # Migration fallback only; durable state below always takes precedence.
+      - name: Restore legacy cached login state
         if: steps.guard.outcome == 'success'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/codex-state/auth.enc
           key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           restore-keys: codex-login-${{ steps.auth-key.outputs.key }}-
+
+      - name: Restore durable login state
+        if: steps.guard.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAMESPACE: ${{ steps.auth-key.outputs.key }}
+        run: node "$SYNC/auth-store.mjs" restore "$NAMESPACE" "$RUNNER_TEMP/codex-state/auth.enc"
 
       - name: Review the merge
         id: agent
@@ -459,12 +527,17 @@ jobs:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/leak-check.sh" work "$OUT"
 
-      - name: Save encrypted login state
+      - name: Hand off encrypted login state
+        id: auth-upload
         if: always() && steps.login-check.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/codex-state/auth.enc
-          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          name: login-review-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/codex-state/auth.enc
+            ${{ runner.temp }}/codex-state/auth.enc.base
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Read the verdict
         id: verdict
@@ -485,8 +558,20 @@ jobs:
             out/guard.md
           if-no-files-found: ignore
 
+  persist-review:
+    needs: review
+    if: always() && needs.review.outputs.auth-artifact != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sync-auth-save.yml
+    with:
+      artifact: ${{ needs.review.outputs.auth-artifact }}
+      namespace: ${{ needs.review.outputs.auth-namespace }}
+    secrets:
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+
   land:
-    needs: [resolve, check, fix, recheck, review]
+    needs: [resolve, check, fix, recheck, review, persist-review]
     if: always() && needs.resolve.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -506,6 +591,7 @@ jobs:
       GATES: ${{ needs.fix.result == 'success' && needs.recheck.outputs.gates || needs.check.outputs.gates }}
       VERDICT: ${{ needs.review.outputs.verdict }}
       REVIEWED: ${{ needs.review.outputs.sha }}
+      AUTH_SAVED: ${{ needs.persist-review.result }}
       BASE: ${{ needs.resolve.outputs.base }}
       FORK: ${{ needs.resolve.outputs.fork }}
       UPSTREAM: ${{ needs.resolve.outputs.upstream }}
@@ -584,7 +670,7 @@ jobs:
           node "$SYNC/fork-guard.mjs" "$BASE" "$FORK" HEAD "$SYNC/fork-markers.json" "$OUT/guard.md" > /dev/null && guard=pass || guard=fail
 
           land=no
-          if [ "$GATES" = success ] && [ "$scope" = pass ] && [ "$guard" = pass ] && [ "$VERDICT" = merge ] && [ "$REVIEWED" = "$SHA" ]; then
+          if [ "$GATES" = success ] && [ "$scope" = pass ] && [ "$guard" = pass ] && [ "$VERDICT" = merge ] && [ "$REVIEWED" = "$SHA" ] && [ "$AUTH_SAVED" = success ]; then
             land=yes
           fi
 
@@ -607,6 +693,7 @@ jobs:
             echo "| Scope check | $scope |"
             echo "| Fork guard | $guard |"
             echo "| Review | ${VERDICT:-not run} |"
+            echo "| Login persistence | $AUTH_SAVED |"
             echo
             for part in candidate/resolve.md fixed/fix.md; do
               [ -s "$OUT/$part" ] && { echo "### Agent: ${part#*/}"; echo; cat "$OUT/$part"; echo; }
@@ -635,7 +722,7 @@ jobs:
           echo "Opened $pr"
           {
             echo "pr=$pr"
-            echo "checks=checks ${GATES:-not run}, scope $scope, fork guard $guard, review ${VERDICT:-not run}"
+            echo "checks=checks ${GATES:-not run}, scope $scope, fork guard $guard, review ${VERDICT:-not run}, login persistence $AUTH_SAVED"
           } >> "$GITHUB_OUTPUT"
 
           if [ "$land" = yes ]; then
@@ -673,7 +760,7 @@ jobs:
           if-no-files-found: ignore
 
   notify:
-    needs: [sync, resolve, check, fix, recheck, review, land]
+    needs: [sync, resolve, persist-resolve, check, fix, persist-fix, recheck, review, persist-review, land]
     if: always()
     runs-on: ubuntu-latest
     steps:
