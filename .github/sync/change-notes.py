@@ -1,6 +1,5 @@
 """Render candidate change evidence and status-aware Slack messages. Runs no candidate code."""
 import argparse
-import html
 import json
 from pathlib import Path
 import subprocess
@@ -75,37 +74,47 @@ def report(fork, review_path, output):
 
 def slack(pr, landed, failed, checks, run, notes_path):
     if landed == "yes":
-        status = ":white_check_mark: SuperSplat sync landed on `braintrance`."
+        status = "Landed on braintrance"
+        title = "landed"
         if failed == "true":
-            status = ":warning: SuperSplat sync landed on `braintrance`, but a workflow step failed."
-        heading = "Changes landed in the fork (consuming-app deployment not verified):"
+            status = "Landed on braintrance, but a workflow step failed"
+            title = "landed with a workflow failure"
+        heading = "Changes landed (consuming-app deployment not verified)"
     elif pr:
-        status = ":warning: SuperSplat sync is held for review; nothing landed on `braintrance`."
-        heading = "Proposed changes in the held PR:"
+        status = "Held for review; nothing landed on braintrance"
+        title = "held for review"
+        heading = "Proposed changes"
     else:
-        status = ":x: SuperSplat sync failed before opening a PR; no release confirmed."
-        heading = "Candidate changes, if available:"
-    escape = lambda value: html.escape(value, quote=False)
-    parts = [status, f"<{pr}|Sync PR>" if pr else f"<{run}|Workflow run>"]
-    if checks:
-        parts.append(escape(checks))
+        status = "Failed before opening a PR; no release confirmed"
+        title = "failed"
+        heading = "Candidate changes"
+    table = [["Status", status]]
+    # These are display fields only; landing decisions use the original job outputs.
+    labels = {"checks": "Checks", "scope": "Scope", "fork guard": "Fork guard",
+              "review": "Review", "login persistence": "Login persistence"}
+    for item in filter(None, checks.split(", ")):
+        for prefix, label in labels.items():
+            if item.startswith(prefix + " "):
+                table.append([label, item[len(prefix) + 1:]])
+                break
+        else:
+            table.append(["Checks", item])
     try:
         notes = Path(notes_path).read_text().strip()
     except OSError:
-        notes = "Change report unavailable; inspect the PR or workflow run."
-    # Keep Slack below its recommended 4,000-character text size. The PR and artifact are complete.
-    limit = 3000
+        notes = "Change report unavailable; inspect the linked PR or workflow run."
+    # Slack table cells are raw text: preserve literal characters without triggering mentions.
     shown = []
     for line in notes.splitlines():
-        safe = escape(line)
-        if len("\n".join([*shown, safe])) > limit:
-            shown.append("… More changes in the full report linked below.")
+        if len("\n".join([*shown, line])) > 3000:
+            shown.append("… More changes in the full report linked above.")
             break
-        shown.append(safe)
-    parts.extend([heading, "\n".join(shown),
-                  f"Full feature notes and complete commit/file inventories: <{pr or run}|report>. "
-                  f"Unabridged `sync-changes` artifact: <{run}|workflow run>."])
-    return {"text": "\n".join(parts), "link_names": False}
+        shown.append(line)
+    table.append([heading, "\n".join(shown)])
+    links = [f"<{run}|View workflow run and artifact>"]
+    if pr:
+        links.append(f"<{pr}|View sync PR and full report>")
+    return {"title": title, "text": " · ".join(links), "table": table, "link_names": False}
 
 
 if __name__ == "__main__":
