@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createDecipheriv } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +23,14 @@ test('rotated credentials round trip without plaintext in cache; wrong keys and 
         writeFileSync(source, rotated);
         assert.equal(run(seed, 'encrypt', source, encrypted).status, 0);
         const ciphertext = readFileSync(encrypted);
+        // The cache identifier is public metadata, not a decryption credential.
+        const publicKey = Buffer.from(run(seed, 'key').stdout.trim().slice(4), 'hex');
+        const attacker = createDecipheriv('aes-256-gcm', publicKey, ciphertext.subarray(0, 12));
+        attacker.setAuthTag(ciphertext.subarray(12, 28));
+        assert.throws(() => {
+            attacker.update(ciphertext.subarray(28));
+            attacker.final();
+        });
         assert.equal(ciphertext.includes(Buffer.from('rotated-private-refresh-token')), false);
         assert.equal(run(seed, 'decrypt', encrypted, output).status, 0);
         assert.equal(readFileSync(output, 'utf8'), rotated);
