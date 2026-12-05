@@ -24,11 +24,21 @@ import logo from './playcanvas-logo.png';
 import type { ShowOptions } from './popup';
 import { Popup } from './popup';
 import { Progress } from './progress';
+<<<<<<< HEAD
 import { RenderSubPanel } from './render-sub-panel';
+=======
+import { PublishSettingsDialog } from './publish-settings-dialog';
+import { RenderWindow } from './render-window';
+>>>>>>> origin/main
 import { RightToolbar } from './right-toolbar';
 import { SettingsPanel } from './settings-panel';
 import { ShortcutsPopup } from './shortcuts-popup';
 import { Spinner } from './spinner';
+<<<<<<< HEAD
+=======
+import { StatusBar } from './status-bar';
+import { ThirdsOverlay } from './thirds-overlay';
+>>>>>>> origin/main
 import { TimelinePanel } from './timeline-panel';
 import { Tooltips } from './tooltips';
 import { VideoSettingsDialog } from './video-settings-dialog';
@@ -131,6 +141,7 @@ class EditorUI {
         const overdrawLegend = new OverdrawLegend(events);
 
         canvasContainer.dom.appendChild(canvas);
+        canvasContainer.append(new ThirdsOverlay(events));
         canvasContainer.append(annotationContainer);
         canvasContainer.append(cameraInfoOverlay);
         canvasContainer.append(perfOverlay);
@@ -148,6 +159,7 @@ class EditorUI {
         // which can extend past the panel bounds, paint above them
         canvasContainer.append(settingsPanel);
         canvasContainer.append(overlaysPanel);
+        canvasContainer.append(new RenderWindow(events));
 
         // view axes container
         const viewCube = new ViewCube(events);
@@ -310,7 +322,26 @@ class EditorUI {
         events.function('show.videoSettingsDialog', async () => {
             const videoSettings = await videoSettingsDialog.show();
 
-            if (videoSettings) {
+            if (videoSettings?.format === 'png-sequence') {
+                try {
+                    const directory = await window.showDirectoryPicker({
+                        id: 'SuperSplatPngSequence',
+                        mode: 'readwrite'
+                    });
+                    await events.invoke('render.sequence', videoSettings, directory);
+                } catch (error) {
+                    if (error instanceof DOMException && error.name === 'AbortError') {
+                        // user cancelled the folder picker
+                        return;
+                    }
+
+                    await events.invoke('showPopup', {
+                        type: 'error',
+                        header: i18n.t('panel.render.failed'),
+                        message: `'${error.message ?? error}'`
+                    });
+                }
+            } else if (videoSettings) {
                 try {
                     // Determine file extension and mime type based on format
                     let fileExtension: string;
