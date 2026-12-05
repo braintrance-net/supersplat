@@ -67,6 +67,7 @@ type Results = {
     'timeline.loop': boolean;
     'timeline.playing': boolean;
     'timeline.smoothness': number;
+    'timeline.time': number;
     'tool.active': string;
     'tool.coordSpace': 'local' | 'world';
     'tool.focus': { position: Vec3; radius: number };

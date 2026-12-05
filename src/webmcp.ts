@@ -679,13 +679,15 @@ const createWebMCPTools = (editor: EditorAPI): Tool[] => {
         {
             background: array(number('Channel', 0, 1), 3, 'RGB background.'),
             showGrid: boolean('Show grid.'),
-            shBands: integer('Rendered SH bands.', 0, 3),
+            shBands: integer('Rendered SH bands.', 0, 4),
             tonemapping: enumeration(['linear', 'neutral', 'aces', 'aces2', 'filmic', 'hejl'], 'Tone mapping.'),
             mode: enumeration(
                 ['centers', 'rings'],
                 'Editing mode: centers marks and selects by centre point, rings by footprint.'
             ),
-            showMarkers: boolean('Show the markers of unselected splats (the Tab switch).'),
+            showMarkers: boolean(
+                'Show the markers of every splat, selected and unselected (the Tab switch). Off, the selection shows as its tint and outline, or as its markers when both are off.'
+            ),
             markersOnly: boolean('Hide the splat fill while the markers are shown.'),
             xray: boolean(
                 'Select through all depths. Off, picks take the visible surface and the markers show only selectable splats.'
@@ -891,7 +893,7 @@ const createWebMCPTools = (editor: EditorAPI): Tool[] => {
             filename: string('Download filename with matching extension.', 256),
             scope: enumeration(['selection', 'layer', 'visible_layers'], 'Export scope.'),
             layer,
-            shBands: integer('Output SH bands.', 0, 3),
+            shBands: integer('Output SH bands.', 0, 4),
             sogIterations: integer('SOG compression iterations; default 10.', 1, 100),
             spzVersion: integer('SPZ version, 3 or 4; default 4.', 3, 4)
         },
