@@ -84,7 +84,6 @@ const registerPreferences = (events: Events, config: SceneConfig, urlArgs: objec
             group: 'preferences'
         },
         {
-<<<<<<< HEAD
             key: 'import.createSkybox',
             setCommand: 'import.setCreateSkybox',
             getDefault: () => true,
@@ -92,16 +91,6 @@ const registerPreferences = (events: Events, config: SceneConfig, urlArgs: objec
             group: 'preferences'
         },
         {
-            key: 'camera.fov',
-            setCommand: 'camera.setFov',
-            urlPath: 'camera.fov',
-            getDefault: () => config.camera.fov,
-            validate: isNumber(10, 120),
-            group: 'preferences'
-        },
-        {
-=======
->>>>>>> origin/main
             key: 'view.bands',
             setCommand: 'view.setBands',
             urlPath: 'show.shBands',

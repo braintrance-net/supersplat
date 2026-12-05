@@ -38,25 +38,9 @@ type ViewSettings = {
     // opacity. Before that v3 ignored it, and documents carry the old 0.5
     // default, so they load it as 1 and keep looking as they did
     unselectedAlphaOpacity?: boolean;
-<<<<<<< HEAD
-    shBands: number;
-    centersSize: number;
-    outlineSelection: boolean;
-    showGrid: boolean;
-    gridPlanes?: GridPlane[];
-    // documents before the per-plane toggles stored a single plane
-    gridPlane?: GridPlane;
-    showBound: boolean;
-    showBoundDimensions?: boolean;
-    showCameraPoses?: boolean;
-    showCameraInfo?: boolean;
-    flySpeed: number;
     revealEffect?: string;
-    fovDolly?: boolean;
-=======
     // documents before it have none: the editor's default
     toneMapping?: string;
->>>>>>> origin/main
     // documents before the setting have none: 'auto'
     antiAlias?: AntiAliasMode;
     // the reference renders' lens; documents before it have the defaults
@@ -1420,25 +1404,10 @@ const registerEditorEvents = (events: Events, editHistory: EditHistory, scene: S
             unselectedColor: pack(events.invoke('unselectedClr')),
             lockedColor: pack(events.invoke('lockedClr')),
             unselectedAlphaOpacity: true,
-<<<<<<< HEAD
-            shBands: events.invoke('view.bands'),
-            centersSize: events.invoke('view.centerSize'),
-            outlineSelection: events.invoke('view.outlineSelection'),
-            showGrid: events.invoke('grid.visible'),
-            gridPlanes: events.invoke('grid.planes'),
-            showBound: events.invoke('camera.bound'),
-            showBoundDimensions: events.invoke('camera.boundDimensions'),
-            showCameraPoses: events.invoke('camera.showPoses'),
-            showCameraInfo: events.invoke('camera.showInfo'),
-            flySpeed: events.invoke('camera.flySpeed'),
             revealEffect: events.invoke('revealEffect'),
-            fovDolly: events.invoke('camera.fovDolly'),
-            antiAlias: events.invoke('view.antiAlias')
-=======
             toneMapping: events.invoke('camera.tonemapping'),
             antiAlias: events.invoke('view.antiAlias'),
             lens: events.invoke('camera.lens')
->>>>>>> origin/main
         };
     });
 
@@ -1452,30 +1421,13 @@ const registerEditorEvents = (events: Events, editHistory: EditHistory, scene: S
             }
             events.fire('setUnselectedClr', unselectedClr);
         }
-<<<<<<< HEAD
-        events.fire('setUnselectedClr', unselectedClr);
-        events.fire('setLockedClr', new Color(docView.lockedColor));
-        events.fire('view.setBands', docView.shBands);
-        events.fire('view.setCenterSize', docView.centersSize);
-        events.fire('view.setOutlineSelection', docView.outlineSelection);
-        events.fire('grid.setVisible', docView.showGrid);
-        // documents before the per-plane toggles stored a single gridPlane
-        events.fire('grid.setPlanes', docView.gridPlanes ?? [docView.gridPlane ?? 'xz']);
-        events.fire('camera.setBound', docView.showBound);
-        events.fire('camera.setBoundDimensions', docView.showBoundDimensions ?? false);
-        events.fire('camera.setShowPoses', docView.showCameraPoses ?? false);
-        events.fire('camera.setShowInfo', docView.showCameraInfo ?? false);
-        events.fire('camera.setFlySpeed', docView.flySpeed);
         if (docView.revealEffect) {
             events.fire('revealEffect.set', docView.revealEffect);
         }
-        events.fire('camera.setFovDolly', docView.fovDolly ?? false);
-=======
         if (docView.lockedColor) events.fire('setLockedClr', new Color(docView.lockedColor));
         // older documents keep it on the camera, restored just before
         events.fire('camera.setTonemapping', docView.toneMapping ?? events.invoke('camera.tonemapping'));
         // documents from before the setting were authored with 'auto'
->>>>>>> origin/main
         events.fire('view.setAntiAlias', docView.antiAlias ?? 'auto');
         events.fire('camera.setLens', { ...defaultLens(), ...docView.lens });
         // the loaded values are the saved ones: loading leaves the document clean

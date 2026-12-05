@@ -24,21 +24,13 @@ import logo from './playcanvas-logo.png';
 import type { ShowOptions } from './popup';
 import { Popup } from './popup';
 import { Progress } from './progress';
-<<<<<<< HEAD
 import { RenderSubPanel } from './render-sub-panel';
-=======
-import { PublishSettingsDialog } from './publish-settings-dialog';
 import { RenderWindow } from './render-window';
->>>>>>> origin/main
 import { RightToolbar } from './right-toolbar';
 import { SettingsPanel } from './settings-panel';
 import { ShortcutsPopup } from './shortcuts-popup';
 import { Spinner } from './spinner';
-<<<<<<< HEAD
-=======
-import { StatusBar } from './status-bar';
 import { ThirdsOverlay } from './thirds-overlay';
->>>>>>> origin/main
 import { TimelinePanel } from './timeline-panel';
 import { Tooltips } from './tooltips';
 import { VideoSettingsDialog } from './video-settings-dialog';

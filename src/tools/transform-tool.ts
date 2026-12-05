@@ -6,10 +6,7 @@ import type { Events } from '../events';
 import type { Pivot } from '../pivot';
 import type { Scene } from '../scene';
 import type { Splat } from '../splat';
-<<<<<<< HEAD
-=======
 import { Transform } from '../transform';
->>>>>>> origin/main
 
 class TransformTool {
     activate: () => void;

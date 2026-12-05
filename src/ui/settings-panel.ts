@@ -158,7 +158,6 @@ class SettingsPanel extends Container {
         fovDollyRow.append(fovDollyLabel);
         fovDollyRow.append(fovDollyToggle);
 
-<<<<<<< HEAD
         // create skybox layer on import
 
         const createSkyboxRow = new Container({
@@ -179,16 +178,6 @@ class SettingsPanel extends Container {
         createSkyboxRow.append(createSkyboxLabel);
         createSkyboxRow.append(createSkyboxToggle);
 
-        // sh bands
-        const shBandsRow = new Container({
-            class: 'settings-panel-row'
-        });
-
-        const shBandsLabel = new Label({
-            class: 'settings-panel-row-label'
-        });
-        i18n.bindText(shBandsLabel, 'panel.settings.sh-bands');
-=======
         // a label + control row
         const settingsRow = (labelKey: string, control: Container | SliderInput | SelectInput) => {
             const row = new Container({ class: 'settings-panel-row' });
@@ -198,7 +187,6 @@ class SettingsPanel extends Container {
             row.append(control);
             return { row, label };
         };
->>>>>>> origin/main
 
         // sh bands: the viewport's colour detail (renders use every band)
         const shBandsSlider = new SliderInput({
@@ -428,12 +416,7 @@ class SettingsPanel extends Container {
         this.append(sectionHeader('panel.settings.section-navigation'));
         this.append(cameraFlySpeedRow);
         this.append(fovDollyRow);
-<<<<<<< HEAD
         this.append(createSkyboxRow);
-        this.append(sectionHeader('panel.settings.colors'));
-        this.append(colorsRow);
-=======
->>>>>>> origin/main
 
         // handle panel visibility
 

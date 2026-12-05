@@ -13,11 +13,8 @@ import { Events } from './events';
 import { initFileHandler } from './file-handler';
 import { FileReadBlockedError, readHandle, repickBlocked } from './file-read';
 import { registerIframeApi } from './iframe-api';
-<<<<<<< HEAD
 import { initIframeIntegration } from './iframe-integration';
-=======
 import { registerLensEvents } from './lens';
->>>>>>> origin/main
 import { registerPreferences } from './preferences';
 import { registerPublishEvents } from './publish';
 import { registerRenderEvents } from './render';
