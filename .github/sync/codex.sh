@@ -13,7 +13,12 @@ fi
 
 export CODEX_HOME="$RUNNER_TEMP/codex-home"
 mkdir -p "$CODEX_HOME"
-(umask 077 && printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json")
+if [ -f "$RUNNER_TEMP/codex-state/auth.enc" ]; then
+	node "$(dirname "$0")/auth-state.mjs" decrypt "$RUNNER_TEMP/codex-state/auth.enc" "$CODEX_HOME/auth.json"
+else
+	(umask 077 && printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json")
+fi
+cp "$CODEX_HOME/auth.json" "$CODEX_HOME/auth-before.json"
 jq -r '[.. | strings | select(length >= 32)] | .[]' "$CODEX_HOME/auth.json" | while read -r token; do
 	echo "::add-mask::$token"
 done
@@ -31,4 +36,13 @@ if [ -n "$schema" ]; then
 	args+=(--output-schema "$schema")
 fi
 # Held back from the job log until leak-check.sh has masked the tokens Codex may refresh mid-run.
-"$RUNNER_TEMP/codex/node_modules/.bin/codex" "${args[@]}" < "$prompt" > "$RUNNER_TEMP/codex.log" 2>&1
+status=0
+"$RUNNER_TEMP/codex/node_modules/.bin/codex" "${args[@]}" < "$prompt" > "$RUNNER_TEMP/codex.log" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then
+	if grep -Eqi 'refresh_token_reused|refresh token (was|has) already (been )?used|workspace routing discovery unauthorized' "$RUNNER_TEMP/codex.log"; then
+		echo "::error::Codex login is stale: CODEX_AUTH_JSON must be renewed. See .github/UPSTREAM_SYNC.md."
+	else
+		echo "::error::Codex failed (exit $status); see the masked log in the login leak check."
+	fi
+fi
+exit "$status"
