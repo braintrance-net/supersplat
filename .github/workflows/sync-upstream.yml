@@ -28,6 +28,17 @@ jobs:
       behind: ${{ steps.behind.outputs.behind }}
 
     steps:
+      # Actions caches are scoped by ref. Running the same login on another ref could
+      # rotate it into a cache that the next scheduled run cannot restore.
+      - name: Require the default branch for shared login state
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Run upstream sync from $DEFAULT_BRANCH so all runs share encrypted login state."
+            exit 1
+          fi
+
       - name: Require the upstream sync push credential
         env:
           PUSH_TOKEN: ${{ secrets.BT_GITHUB_TOKEN }}
@@ -110,6 +121,11 @@ jobs:
         with:
           node-version: 22.x
 
+      - name: Test Codex credential handling
+        run: |
+          node --test "$SYNC/test-auth-state.mjs"
+          bash "$SYNC/test-codex.sh"
+
       - name: Test lockfile platform guard
         run: node --test "$SYNC/test-lock-platforms.mjs"
 
@@ -151,6 +167,21 @@ jobs:
           # shellcheck disable=SC2016 # envsubst takes the variable names literally, to leave every other $ alone
           envsubst '$BASE $FORK $UPSTREAM' < "$SYNC/resolve-prompt.md" > "$OUT/resolve-prompt.md"
 
+      - name: Identify encrypted login state
+        id: auth-key
+        if: steps.merge.outputs.conflicts != ''
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: node "$SYNC/auth-state.mjs" key >> "$GITHUB_OUTPUT"
+
+      - name: Restore encrypted login state
+        if: steps.merge.outputs.conflicts != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/codex-state/auth.enc
+          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          restore-keys: codex-login-${{ steps.auth-key.outputs.key }}-
+
       - name: Resolve conflicts
         id: agent
         if: steps.merge.outputs.conflicts != ''
@@ -160,10 +191,18 @@ jobs:
         run: bash "$SYNC/codex.sh" work "$OUT/resolve-prompt.md" "$OUT/resolve.md" workspace-write
 
       - name: Check the login did not leak
-        if: steps.merge.outputs.conflicts != ''
+        id: login-check
+        if: always() && (steps.agent.outcome == 'success' || steps.agent.outcome == 'failure')
         env:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/leak-check.sh" work "$OUT"
+
+      - name: Save encrypted login state
+        if: always() && steps.login-check.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/codex-state/auth.enc
+          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
       - name: Commit the merge
         id: commit
@@ -259,15 +298,40 @@ jobs:
           # shellcheck disable=SC2016 # envsubst takes the variable names literally, to leave every other $ alone
           envsubst '$BASE $FORK $UPSTREAM $LOG' < "$SYNC/fix-prompt.md" > "$OUT/fix-prompt.md"
 
+      - name: Identify encrypted login state
+        id: auth-key
+        if: success()
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: node "$SYNC/auth-state.mjs" key >> "$GITHUB_OUTPUT"
+
+      - name: Restore encrypted login state
+        if: success()
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/codex-state/auth.enc
+          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          restore-keys: codex-login-${{ steps.auth-key.outputs.key }}-
+
       - name: Fix what the checks found
+        id: agent
         env:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/codex.sh" work "$OUT/fix-prompt.md" "$OUT/fix.md" workspace-write
 
       - name: Check the login did not leak
+        id: login-check
+        if: always() && (steps.agent.outcome == 'success' || steps.agent.outcome == 'failure')
         env:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/leak-check.sh" work "$OUT"
+
+      - name: Save encrypted login state
+        if: always() && steps.login-check.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/codex-state/auth.enc
+          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
       - name: Commit the fix
         id: commit
@@ -365,6 +429,21 @@ jobs:
           # shellcheck disable=SC2016 # envsubst takes the variable names literally, to leave every other $ alone
           envsubst '$BASE $FORK $UPSTREAM $AUTOMERGE $GUARD' < "$SYNC/review-prompt.md" > "$OUT/review-prompt.md"
 
+      - name: Identify encrypted login state
+        id: auth-key
+        if: steps.guard.outcome == 'success'
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: node "$SYNC/auth-state.mjs" key >> "$GITHUB_OUTPUT"
+
+      - name: Restore encrypted login state
+        if: steps.guard.outcome == 'success'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/codex-state/auth.enc
+          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          restore-keys: codex-login-${{ steps.auth-key.outputs.key }}-
+
       - name: Review the merge
         id: agent
         if: steps.guard.outcome == 'success'
@@ -374,10 +453,18 @@ jobs:
         run: bash "$SYNC/codex.sh" work "$OUT/review-prompt.md" "$OUT/review.json" read-only "$SYNC/review-schema.json"
 
       - name: Check the login did not leak
-        if: steps.guard.outcome == 'success'
+        id: login-check
+        if: always() && (steps.agent.outcome == 'success' || steps.agent.outcome == 'failure')
         env:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: bash "$SYNC/leak-check.sh" work "$OUT"
+
+      - name: Save encrypted login state
+        if: always() && steps.login-check.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/codex-state/auth.enc
+          key: codex-login-${{ steps.auth-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
       - name: Read the verdict
         id: verdict
