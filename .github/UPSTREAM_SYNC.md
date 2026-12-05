@@ -145,8 +145,8 @@ Runs every 2 days at 09:00 UTC (`cron: '0 9 */2 * *'`) and can also be triggered
 > [!IMPORTANT]
 > GitHub only triggers **scheduled** (`schedule`) workflows from the workflow file on the
 > **default branch**. This file must therefore live on `main` for the cron to fire — editing the
-> cron only on `sync`/`braintrance` changes nothing. `workflow_dispatch` (manual run) works from
-> any branch the file exists on.
+> cron only on `sync`/`braintrance` changes nothing. Start `workflow_dispatch` (manual runs) from
+> `main` too: this workflow rejects other branches so every run shares the encrypted login cache.
 
 > [!NOTE]
 > The automation lands on `braintrance` directly, bypassing the `sync` integration branch that the
