@@ -6,18 +6,19 @@
 # Only catches the token verbatim; an encoded copy gets past it (accepted in UPSTREAM_SYNC.md).
 set -euo pipefail
 
-home="$RUNNER_TEMP/codex-home"
+auth_home="$RUNNER_TEMP/codex-home"
 log="$RUNNER_TEMP/codex.log"
 list="$RUNNER_TEMP/codex-tokens"
-trap 'rm -rf "$home" "$list" "$log"' EXIT
+trap 'rm -rf "$auth_home" "$list" "$log"' EXIT
 
 {
 	if [ -n "${CODEX_AUTH_JSON:-}" ]; then
 		printf '%s' "$CODEX_AUTH_JSON" | jq -r '[.. | strings | select(length >= 32)] | .[]' 2>/dev/null || true
 	fi
-	if [ -f "$home/auth.json" ]; then
-		jq -r '[.. | strings | select(length >= 32)] | .[]' "$home/auth.json" 2>/dev/null || true
-	fi
+	for auth in "$auth_home/auth-before.json" "$auth_home/auth.json"; do
+		[ -f "$auth" ] || continue
+		jq -r '[.. | strings | select(length >= 32)] | .[]' "$auth" 2>/dev/null || true
+	done
 } | sort -u > "$list"
 while read -r token; do
 	echo "::add-mask::$token"
@@ -46,4 +47,10 @@ if [ -f "$log" ]; then
 	echo "::group::Codex log"
 	cat "$log"
 	echo "::endgroup::"
+fi
+
+# Keep rotated credentials for the next job/run, encrypted under the original repository secret.
+# Cache eviction requires a fresh login; plaintext credentials never leave this runner.
+if [ -f "$auth_home/auth.json" ]; then
+	node "$(dirname "$0")/auth-state.mjs" encrypt "$auth_home/auth.json" "$RUNNER_TEMP/codex-state/auth.enc"
 fi

@@ -120,8 +120,21 @@ GH_TOKEN=$(gh auth token -u mechbt) gh secret set CODEX_AUTH_JSON --repo braintr
 rm -rf "$dir"
 ```
 
-CI does not save the token Codex refreshes, so the stored copy can stop working. When the agent steps
-fail with a login error, run the block again.
+The resolver, repairer, and reviewer restore the latest encrypted login state before starting.
+After the leak check, refreshed credentials are encrypted with AES-256-GCM under a key derived from
+`CODEX_AUTH_JSON` using HKDF, with separate derivation contexts for the private encryption key
+and the public cache identifier, and saved to a GitHub Actions cache. Each job/run writes a distinct entry; the next
+job restores the newest entry for that login. The existing workflow concurrency group serializes
+runs. Manual sync runs must also use the default branch, because Actions caches are scoped by ref.
+Neither plaintext credentials nor repository write credentials are uploaded or given to an
+additional agent. Replacing the repository secret starts a new cache namespace.
+
+An already-used refresh token cannot be recovered: run the login block above once to seed a fresh,
+dedicated session. Cache eviction or revoking that session also requires a fresh login. Keep this
+session exclusive to this workflow, since another client refreshing it would invalidate CI's copy.
+Failed agent calls still run the leak check and preserve any rotation, and report login failures
+explicitly in the Actions log. Run `node --test .github/sync/test-auth-state.mjs` and
+`bash .github/sync/test-codex.sh` to verify encryption, rotation, leak rejection, and cleanup.
 
 When the fork gains a feature, add its anchor strings to `.github/sync/fork-markers.json` and, if it
 renders something, a selector to `smoke.mjs`.
