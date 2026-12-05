@@ -31,7 +31,8 @@ sudo -n sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null ||
 sudo -n sysctl -qw kernel.unprivileged_userns_clone=1 2>/dev/null || true
 
 args=(exec --skip-git-repo-check --ephemeral --cd "$dir" --sandbox "$sandbox"
-	--output-last-message "$output" --config 'model_reasoning_effort="high"')
+	--output-last-message "$output" --config 'model_reasoning_effort="high"'
+	--config 'cli_auth_credentials_store="file"')
 if [ -n "$schema" ]; then
 	args+=(--output-schema "$schema")
 fi
