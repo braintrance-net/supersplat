@@ -63,13 +63,19 @@ test('warnings render the shared native Field/Value table, with literal detail t
     const alert = notification({...env,FAILED:'true',BEHIND:'true'}, {
         title:'held for review',
         text:'<https://github.com/braintrance-net/supersplat/pull/130|View sync PR and full report>',
-        table:[['Status','Held for review'],['Proposed changes','Keep <@everyone> as literal text']]
+        table:[['Status','Held for review'],['Checks','success'],['Review','hold'],['Proposed changes','Keep <@everyone> as literal text']]
     });
     await deliverSlackAlert('test', alert, fakeFetch);
     assert.equal(posted.blocks.length, 2);
     assert.equal(posted.blocks[0].type, 'section');
     assert.equal((posted.blocks[0].text.text.match(/:warning:/g) ?? []).length, 1);
     assert.equal(posted.blocks[1].type, 'table');
+    assert.match(posted.text, /Branch: main/);
+    assert.match(posted.text, /Checks: success/);
+    assert.match(posted.text, /Review: hold/);
+    assert.match(posted.text, /Proposed changes: Keep &lt;@everyone&gt; as literal text/);
+    assert.doesNotMatch(posted.text, /<@everyone>/);
+    assert.doesNotMatch(posted.blocks[0].text.text, /Proposed changes/);
     assert.deepEqual(posted.blocks[1].rows[0], [{type:'raw_text',text:'Field'},{type:'raw_text',text:'Value'}]);
     assert.deepEqual(posted.blocks[1].rows.at(-1)[1], {type:'raw_text',text:'Keep <@everyone> as literal text'});
     assert.equal(posted.unfurl_links, false);
