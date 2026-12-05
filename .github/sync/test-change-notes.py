@@ -51,17 +51,21 @@ class Reports(unittest.TestCase):
         self.assertIn("Fix multi-file import", report)
         self.assertIn("with spaces.txt", report)
         self.assertNotIn("Existing editor", report)
-        held = notes.slack("https://github.com/o/r/pull/1", "", "true", "review hold",
-                           "https://github.com/o/r/actions/runs/1", "out/changes.txt")["text"]
-        self.assertIn("nothing landed", held)
-        self.assertIn("Proposed changes", held)
-        self.assertIn("&lt;@everyone&gt;", held)
-        self.assertNotIn("<@everyone>", held)
+        held = notes.slack("https://github.com/o/r/pull/1", "", "true", "checks success, scope pass, fork guard pass, review hold",
+                           "https://github.com/o/r/actions/runs/1", "out/changes.txt")
+        rows = dict(held["table"])
+        self.assertIn("nothing landed", rows["Status"])
+        self.assertEqual(rows["Checks"], "success")
+        self.assertEqual(rows["Scope"], "pass")
+        self.assertEqual(rows["Fork guard"], "pass")
+        self.assertEqual(rows["Review"], "hold")
+        self.assertIn("<@everyone>", rows["Proposed changes"])
+        self.assertNotIn("<@everyone>", held["text"])
+        self.assertIn("View sync PR and full report", held["text"])
         landed = notes.slack("https://github.com/o/r/pull/1", "yes", "false", "passed",
-                             "https://github.com/o/r/actions/runs/1", "out/changes.txt")["text"]
-        self.assertIn("Changes landed in the fork", landed)
-        self.assertIn("deployment not verified", landed)
-        self.assertNotIn("held for review", landed)
+                             "https://github.com/o/r/actions/runs/1", "out/changes.txt")
+        self.assertEqual(landed["title"], "landed")
+        self.assertIn("Changes landed (consuming-app deployment not verified)", dict(landed["table"]))
 
     def test_unavailable_or_unsupported_summary_is_explicit(self):
         for review in ("{}", "not json", '{"changes":[{"kind":"feature","summary":"Imaginary","files":["missing"]}]}'):
@@ -71,9 +75,9 @@ class Reports(unittest.TestCase):
             self.assertIn("Feature summary unavailable", text)
             self.assertIn("Fix multi-file import", text)
             self.assertNotIn("Imaginary", text)
-        text = notes.slack("", "", "true", "", "https://example.test/run", "missing")["text"]
-        self.assertIn("failed before opening a PR", text)
-        self.assertIn("report unavailable", text)
+        payload = notes.slack("", "", "true", "", "https://example.test/run", "missing")
+        self.assertIn("Failed before opening a PR", dict(payload["table"])["Status"])
+        self.assertIn("report unavailable", dict(payload["table"])["Candidate changes"])
 
     def test_long_slack_report_links_unabridged_notes(self):
         changes = [{"kind": "feature", "summary": f"Feature {i} " + "x" * 200,
@@ -82,20 +86,21 @@ class Reports(unittest.TestCase):
         notes.report(self.fork, self.review, "out")
         self.assertIn("Feature 79", Path("out/changes.md").read_text())
         text = notes.slack("https://example.test/pr", "", "true", "hold",
-                           "https://example.test/run", "out/changes.txt")["text"]
-        self.assertLess(len(text), 4000)
-        self.assertIn("More changes", text)
-        self.assertIn("Unabridged", text)
+                           "https://example.test/run", "out/changes.txt")
+        self.assertLess(sum(len(cell) for row in text["table"] for cell in row), 4000)
+        self.assertIn("More changes", dict(text["table"])["Proposed changes"])
+        self.assertIn("full report", text["text"])
 
     def test_no_net_changes_and_post_landing_failure(self):
         self.review.write_text('{"changes":[]}')
         notes.report(self.git("rev-parse", "HEAD"), self.review, "out")
         self.assertIn("No net file changes", Path("out/changes.md").read_text())
         text = notes.slack("https://example.test/pr", "yes", "true", "passed",
-                           "https://example.test/run", "out/changes.txt")["text"]
-        self.assertIn("landed", text)
-        self.assertIn("step failed", text)
-        self.assertNotIn("nothing landed", text)
+                           "https://example.test/run", "out/changes.txt")
+        status = dict(text["table"])["Status"]
+        self.assertIn("Landed", status)
+        self.assertIn("step failed", status)
+        self.assertNotIn("nothing landed", status)
 
 
 if __name__ == "__main__":
