@@ -7,16 +7,20 @@ export function notification(env, details) {
         throw new Error('Missing trusted workflow context');
     }
     const resolved = FAILED === 'false' && (LANDED === 'yes' || BEHIND === 'false');
+    const text = `:warning: *SuperSplat · upstream sync: ${details.title}*\n\n${details.text}`;
+    const table = [
+        ['Branch', GITHUB_REF_NAME],
+        ...(GITHUB_EVENT_NAME ? [['Trigger', GITHUB_EVENT_NAME]] : []),
+        ...details.table
+    ];
+    const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     return {
         channel: 'C0CCLJ45P99', key: `supersplat-sync:${GITHUB_REF_NAME}`,
         id: `${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}`, occurredAt: Date.parse(RUN_STARTED_AT),
         resolved, missingWarning: "ignore",
-        text: `:warning: *SuperSplat · upstream sync: ${details.title}*\n\n${details.text}`,
-        table: [
-            ['Branch', GITHUB_REF_NAME],
-            ...(GITHUB_EVENT_NAME ? [['Trigger', GITHUB_EVENT_NAME]] : []),
-            ...details.table
-        ]
+        text,
+        table,
+        fallbackText: [text, ...table.map(([label, value]) => `${escape(label)}: ${escape(value)}`)].join('\n')
     };
 }
 

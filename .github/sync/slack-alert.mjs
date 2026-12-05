@@ -255,7 +255,7 @@ export async function deliverSlackAlert(token        , alert            , fetchI
 	}
 	const posted = await call("chat.postMessage", {
 		channel: alert.channel,
-		text: alert.text,
+		text: alert.fallbackText ?? alert.text,
 		unfurl_links: false,
 		unfurl_media: false,
 		blocks
